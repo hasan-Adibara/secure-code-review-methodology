@@ -72,6 +72,41 @@ One report early in my career shaped the verification rule: I reported a `Runtim
 
 Manual code review is an exercise in refusing to read most of the code. The craft is choosing which two percent, proving what you claim, and saying plainly what you never opened.
 
+## The dialectic: the strongest alternative is SAST-plus-LLM automation -- and its blind spots are architectural
+
+Automation has earned its place: it greps every file, never tires of the tenth injection pattern, and prices near zero per line. What it cannot do is reason about architecture -- that the "admin-only" endpoint is reachable because a router misconfiguration exposes it, that the object ID in the friendly endpoint is the same one the internal service trusts, that two individually-fine components compose into a vulnerability. Every automated false-positive economy (trivial to generate, expensive to dismiss) is the mirror of what it misses: true positives that require knowing what the system is for. So the review method in this file is organized around exactly the layers automation lacks -- route maps, authorization seams, cross-component data flows -- with the mechanical layers delegated. Can the division hold as LLMs improve? The architectural reasoning is improving too, but its verification problem is not: an automated reviewer's plausible-sounding architectural claim is harder to verify than its regex match, and unverifiable findings cost review time. The dialectic's resolution: automation proposes, the human verifies against live behavior (the earlier "prove findings" section), and the pairing is judged by throughput of verified findings, not by volume of output from either side.
+
+## End-to-end trace: one IDOR finding from route map to verified report artifact
+
+Follow the finding through the full method. (1) Route map -- the review starts by enumerating routes from the framework's router tables, not by walking directories; the map shows two controllers touching the same object model, one behind an admin guard, one not. (2) Sink/source pass -- the non-admin controller passes a client-supplied object ID straight into the data layer's find-by-id; automation would flag "user input to query," which is true and unactionable. (3) Authorization seam -- the question is whether the data layer scopes queries by tenant; the ORM's global-scope config says yes for the admin controller's code path, and says nothing for this one. (4) Live verification -- with the staging environment authorized, two test principals are created and principal A requests principal B's object by ID; the response returns B's data. (5) Impact bound -- the same request with A's tenant header modified returns 403, so the leak is scoped to the un-scoped code path, not a global hole; the report states the boundary precisely. (6) Artifact -- the request pair, the router excerpt, and the ORM config diff are packaged; the finding cites the route, not the line number, because line numbers rot and routes are the client's own vocabulary. (7) Fix verification -- the patch adds the scope to the data-layer call, and the review's re-test replays the pair; a 403 closes the loop. Seven steps, of which automation participates in two -- and the two it skips are the ones that turned a grep hit into a proven, bounded, client-actionable finding.
+
+## Actor tiers on the same weakness
+
+A mass scanner probes sequential object IDs across public endpoints and finds the un-scoped route within minutes of facing it; rate limits and randomness in IDs slow them by days, not by design. A targeted adversary maps the route table first (from a leaked JS bundle, mobile app, or API docs), identifies which controllers share object models, and tests only the seams -- their reconnaissance is the architectural reasoning the defenders' automation cannot do. A patient intrusion set finds the seam once, uses it quietly for months, and the detection signature is not the request pair but the access-pattern asymmetry this file's artifact tracks. The tier structure explains why the review's route-map-first ordering matters: it puts the seams at the top of the review queue, where the higher tiers go first.
+
+## Detection artifact: authorization-failure asymmetry on object routes
+
+```text
+# detection_rule: cross-principal object access asymmetry
+# intent: surface IDOR probing and quiet exploitation in prod telemetry
+DATA:      app access logs: principal, object, tenant, action, result
+WINDOW:    24h rolling, per principal
+MODEL-A:   principal requesting objects outside its tenant norm (ratio vs
+           30-day baseline) -> P3, enrich with object sensitivity class
+MODEL-B:   same object requested by principals in >N distinct tenants
+           within 1h -> P2 (mass probing or shared-resource logic bug)
+MODEL-C:   403->200 transition for one principal+object pair after access
+           grant change -> P4 audit (expected; confirm ticket exists)
+SUPPRESS:  service accounts with documented cross-tenant jobs (CMDB-kept)
+TUNE:      monthly; every suppression carries a reason and an owner
+```
+
+MODEL-B is the one most teams lack, and it is the signature of the quiet tier: a shared object lighting up across tenants is either a bug or a breach, and both deserve the page.
+
+## What I would hunt next
+
+Two threads. First: route-map extraction as a standing artifact -- if the review's route map were generated in CI and diffed per release, new unguarded routes would surface as code review items before deployment, which moves the whole method left of production. Second: automation-verification pairing metrics -- tracking which SAST/LLM findings survive live verification, by category, would produce an empirical trust table for the automation, replacing the current folklore about false-positive rates with per-shop numbers. Both need the route map to be machine-readable, which is a one-week tooling task with a permanent payoff.
+
 ---
 
 **Hasan Adibara** -- Pentest Team Lead (MTN Irancell), Red Team Operations, Web & Network Penetration Testing. PTES / OWASP / MITRE ATT&CK.
