@@ -107,6 +107,21 @@ MODEL-B is the one most teams lack, and it is the signature of the quiet tier: a
 
 Two threads. First: route-map extraction as a standing artifact -- if the review's route map were generated in CI and diffed per release, new unguarded routes would surface as code review items before deployment, which moves the whole method left of production. Second: automation-verification pairing metrics -- tracking which SAST/LLM findings survive live verification, by category, would produce an empirical trust table for the automation, replacing the current folklore about false-positive rates with per-shop numbers. Both need the route map to be machine-readable, which is a one-week tooling task with a permanent payoff.
 
+## Proof of concept
+
+v5-poc/secure-code-review-methodology-poc.py is the route-map-first method reduced to a planner: it reads the routes fixture, scans only the handlers the routes name, scores every (route, sink) pair by trust distance -- unauthenticated routes to dangerous operations rank highest -- and prints the reading order. The core:
+
+```python
+auth_rank = {"none": 3, "session": 1, "admin": 0}[auth]
+weight = SINKS[kind][1] + auth_rank
+```
+
+Expected output: `[queue ]` lines ranking the unauthenticated `/api/admin/restore` handler (subprocess on a client-controlled path) above the session-authenticated export, `[skip ]` lines for routes with no reachable sinks -- `/healthz` and the parameterized search handler get read by nobody -- and a `[plan ]` line naming the two files to read before anything else. Five routes, three files, one verdict: most of the code never needs reading.
+
+## The lab
+
+v5-lab/secure-code-review-methodology-lab.yml runs the planner in a stock python container against v5-lab/secure-code-review-methodology-fixture/ (routes plus a three-file fixture app). The fixture encodes the method's claim: severity lives where unauthenticated request input meets a dangerous operation, and a reviewer who starts at the directory tree instead of the route map reads in exactly the wrong order.
+
 ---
 
 **Hasan Adibara** -- Pentest Team Lead (MTN Irancell), Red Team Operations, Web & Network Penetration Testing. PTES / OWASP / MITRE ATT&CK.
