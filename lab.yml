@@ -1,0 +1,21 @@
+# Secure code review methodology -- enter through the route map, not the
+# directory tree. The planner reads routes and ranks sinks; it never runs the
+# reviewed code.
+#
+# Recipe (VM or container, reproducible in under 30 minutes):
+#   docker compose up -d plan
+#   docker compose exec plan python /lab/plan.py
+#
+# The fixture app in the same folder is what the planner reads: five routes,
+# three handler files, one of which the route map says to skip entirely.
+
+services:
+  plan:
+    image: python:3.12-alpine
+    container_name: review-planner
+    working_dir: /lab
+    volumes:
+      - ../v5-poc/secure-code-review-methodology-poc.py:/lab/plan.py:ro
+      - ./secure-code-review-methodology-fixture:/lab/fixture:ro
+    command: >
+      sh -c "python /lab/plan.py /lab/fixture/routes.csv /lab/fixture"
