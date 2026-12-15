@@ -125,3 +125,14 @@ v5-lab/secure-code-review-methodology-lab.yml runs the planner in a stock python
 ---
 
 **Hasan Adibara** -- Pentest Team Lead (MTN Irancell), Red Team Operations, Web & Network Penetration Testing. PTES / OWASP / MITRE ATT&CK.
+
+## The senior layer
+
+### Where it breaks at scale
+Sink-driven review finds the classic bugs; the senior surface is *review triage under volume* — you cannot read everything, so the senior reviewer ranks code by attacker value: authentication and session state first, then trust-boundary crossings, then anything that deserializes or executes, and the frameworks' own upgrade diffs last-but-never-skipped. At scale the methodology is an allocation strategy with a written rationale, not a checklist order.
+
+### The advanced variant
+Two disciplines past sinks: *data-flow tracing across boundaries* (the bug is at the confluence — user state written here, trusted there, rendered somewhere else; the senior reviewer follows the data, not the function), and *the churn lens* (recently changed code is the least-fuzzed code — prioritize the diff, and audit every security-relevant fix for the incomplete-fix variant, because the first patch is usually partial). The advanced output is calibrated: each review's findings include the areas consciously not reviewed and why, so the client knows the method's honest boundary.
+
+### The hand-off
+Language depth is in the sibling repos (`secure-code-review-python`, `-php`, `-dotnet`); the churn method's documented proof is `variant-hunt-kit`; the framework-native review is `aspnet-security-review`.
